@@ -511,18 +511,7 @@ function showFeed(feed,button) {
 }
 
 
-  button.classList.add('active');
-
-  const messages = {
-    friends: "Your friends' posts will appear here.",
-    mutuals: "Discover public posts from friends of friends.",
-    explore: "Discover public posts from the community."
-  };
-
-  document.getElementById('feed').innerHTML =
-    '<div class="post"><strong>' + button.textContent +
-    '</strong><p>' + messages[feed] + '</p></div>';
-}
+ 
 
 async function compressImage(file) {
   const dataUrl = await new Promise((resolve, reject) => {
