@@ -1,1 +1,202 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
+<title>Our Little Internet</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #f8f5f7;
+  color: #493c49;
+  font-family: Georgia, serif;
+}
+header {
+  padding: 25px 18px;
+  text-align: center;
+  background: #fff;
+  border-bottom: 1px solid #eadde8;
+}
+h1 { margin: 0; font-size: 27px; }
+header p { font-size: 12px; color: #998497; }
+.cover {
+  margin: 15px;
+  padding: 35px 15px;
+  text-align: center;
+  border: 2px solid #d9b8d1;
+  border-radius: 14px;
+  background: linear-gradient(135deg,#f8e8f2,#e9e5fa);
+}
+.cover h2 { margin: 0 0 8px; }
+nav {
+  display: flex;
+  justify-content: space-around;
+  background: white;
+  padding: 13px 4px;
+  border-bottom: 1px solid #eadde8;
+  font-size: 12px;
+}
+nav span { cursor: pointer; }
+main { padding: 15px; padding-bottom: 90px; }
+.tabs {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  margin-bottom: 15px;
+}
+.tabs button {
+  white-space: nowrap;
+  border: 1px solid #ddc9da;
+  border-radius: 20px;
+  padding: 9px 13px;
+  background: white;
+  color: #705a70;
+}
+.tabs button.active {
+  background: #ead6e8;
+  border-color: #c69fc0;
+}
+.post {
+  background: white;
+  border: 1px solid #eadde8;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.post small { color: #9a8298; }
+.post p { line-height: 1.5; }
+.actions { color: #98718f; font-size: 13px; }
+.create {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: none;
+  border-radius: 30px;
+  padding: 15px 27px;
+  background: #b78bad;
+  color: white;
+  font-size: 16px;
+  box-shadow: 0 4px 15px #b78bad55;
+}
+.modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: #30243088;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.modal.show { display: flex; }
+.popup {
+  width: 100%;
+  max-width: 360px;
+  padding: 24px;
+  background: white;
+  border-radius: 18px;
+  text-align: center;
+}
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 20px 0;
+}
+.choices button {
+  padding: 20px 5px;
+  border: 1px solid #ead8e7;
+  background: #fbf5fa;
+  border-radius: 12px;
+  font: inherit;
+  color: #705a70;
+}
+.close {
+  border: none;
+  background: none;
+  color: #998497;
+  padding: 10px;
+}
+</style>
+</head>
+<body>
+
+<header>
+<h1>Our Little Internet</h1>
+<p>A little corner of the internet, just for you.</p>
+</header>
+
+<section class="cover">
+<h2>Your little world ♡</h2>
+<p>Make yourself at home.</p>
+</section>
+
+<nav>
+<span>Home</span>
+<span>Feeds</span>
+<span>Friends</span>
+<span>Profile</span>
+</nav>
+
+<main>
+<h3>Your feeds</h3>
+<div class="tabs">
+<button class="active" onclick="showFeed('friends',this)">Friends</button>
+<button onclick="showFeed('mutuals',this)">Friends of Friends</button>
+<button onclick="showFeed('explore',this)">Explore</button>
+</div>
+<div id="feed">
+<div class="post">
+<strong>Welcome to your new space!</strong>
+<p>This is where posts from your friends will appear.</p>
+<small>Your feed is waiting for you.</small>
+</div>
+</div>
+</main>
+
+<button class="create" onclick="openCreate()">＋ Create</button>
+
+<div class="modal" id="modal" onclick="closeOutside(event)">
+<div class="popup">
+<h2>Create something ♡</h2>
+<p>What would you like to share?</p>
+<div class="choices">
+<button onclick="choose('Text')">Text</button>
+<button onclick="choose('GIF')">GIF</button>
+<button onclick="choose('Photo')">Photo</button>
+<button onclick="choose('Video')">Video</button>
+</div>
+<button class="close" onclick="closeCreate()">Cancel</button>
+</div>
+</div>
+
+<script>
+function showFeed(feed,button) {
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));
+  button.classList.add('active');
+  const messages = {
+    friends: 'Posts from your accepted friends will live here.',
+    mutuals: 'Discover public posts from friends of friends.',
+    explore: 'Find public posts from across the community.'
+  };
+  document.getElementById('feed').innerHTML =
+    '<div class="post"><strong>'+feed.charAt(0).toUpperCase()+feed.slice(1)+'</strong><p>'+messages[feed]+'</p></div>';
+}
+function openCreate() {
+  document.getElementById('modal').classList.add('show');
+}
+function closeCreate() {
+  document.getElementById('modal').classList.remove('show');
+}
+function closeOutside(event) {
+  if(event.target.id==='modal') closeCreate();
+}
+function choose(type) {
+  alert(type+' posting will be added in the next stage!');
+  closeCreate();
+}
+</script>
+</body>
+</html>
