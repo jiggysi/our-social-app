@@ -237,19 +237,24 @@ button { cursor: pointer; }
 
 <button class="create" onclick="openCreate()">＋ Create</button>
 
-<div class="modal" id="createModal" onclick="closeOutside(event,'createModal')">
+
+<div class="modal" id="textPostModal" onclick="closeOutside(event,'textPostModal')">
   <div class="popup">
-    <h2>Create a post</h2>
-    <p>Choose what you'd like to share.</p>
-    <div class="choices">
-      <button onclick="choose('Text')">Text</button>
-      <button onclick="choose('GIF')">GIF</button>
-      <button onclick="choose('Photo')">Photo</button>
-      <button onclick="choose('Video')">Video</button>
-    </div>
-    <button class="close" onclick="closeModal('createModal')">Cancel</button>
+    <h2>Write a post</h2>
+    <p>What's on your mind?</p>
+
+    <textarea
+      id="postText"
+      placeholder="Write something..."
+      rows="6"
+      style="width:100%; padding:12px; border:1px solid #ccc; border-radius:8px; resize:vertical; font:inherit;"
+    ></textarea>
+
+    <button onclick="publishTextPost()">Post</button>
+    <button class="close" onclick="closeModal('textPostModal')">Cancel</button>
   </div>
 </div>
+
 
 <div class="modal" id="customModal" onclick="closeOutside(event,'customModal')">
   <div class="popup">
@@ -407,6 +412,31 @@ function saveProfile() {
   }
 }
 
+function publishTextPost() {
+  const input = document.getElementById('postText');
+  const content = input.value.trim();
+
+  if (!content) {
+    alert('Write something before posting!');
+    return;
+  }
+
+  const posts = JSON.parse(localStorage.getItem('userPosts') || '[]');
+
+  posts.unshift({
+    type: 'Text',
+    content: content,
+    date: new Date().toLocaleString()
+  });
+
+  localStorage.setItem('userPosts', JSON.stringify(posts));
+
+  input.value = '';
+  closeModal('textPostModal');
+
+  renderPosts();
+}
+
 function openCreate() {
   document.getElementById('createModal').classList.add('show');
 }
@@ -420,13 +450,63 @@ function closeOutside(event,id) {
 }
 
 function choose(type) {
-  alert(type + ' posting will be added in a later stage.');
-  closeModal('createModal');
+  if (type === 'Text') {
+    closeModal('createModal');
+    document.getElementById('textPostModal').classList.add('show');
+  } else {
+    alert(type + ' posting is coming next!');
+  }
+
+
+function renderPosts() {
+  const feed = document.getElementById('feed');
+  const posts = JSON.parse(localStorage.getItem('userPosts') || '[]');
+
+  feed.innerHTML = '';
+
+  if (posts.length === 0) {
+    feed.innerHTML = '<div class="post">No posts yet. Be the first to share something!</div>';
+    return;
+  }
+
+  posts.forEach(post => {
+    const card = document.createElement('div');
+    card.className = 'post';
+
+    const content = document.createElement('p');
+    content.textContent = post.content;
+
+    const date = document.createElement('small');
+    date.textContent = post.date;
+
+    card.appendChild(content);
+    card.appendChild(date);
+    feed.appendChild(card);
+  });
 }
+
 
 function showFeed(feed,button) {
   document.querySelectorAll('.tabs button')
     .forEach(b => b.classList.remove('active'));
+
+  button.classList.add('active');
+
+  if (feed === 'friends') {
+    renderPosts();
+    return;
+  }
+
+  const messages = {
+    mutuals: "Discover public posts from friends of friends.",
+    explore: "Discover public posts from the community."
+  };
+
+  document.getElementById('feed').innerHTML =
+    '<div class="post"><strong>' + button.textContent +
+    '</strong><p>' + messages[feed] + '</p></div>';
+}
+
 
   button.classList.add('active');
 
