@@ -261,10 +261,11 @@ button { cursor: pointer; }
       <input type="color" id="bgColor" value="#f1f0ee">
     </div>
 
-    <div class="setting">
-      <label>Cover photo URL</label>
-      <input type="text" id="coverUrl" placeholder="Paste an image URL">
-    </div>
+  <div class="setting">
+  <label>Cover photo</label>
+  <input type="file" id="coverUpload" accept="image/*">
+  <small>Choose a photo from your device.</small>
+</div>
 
     <div class="setting">
       <label>Font style</label>
@@ -313,19 +314,25 @@ button { cursor: pointer; }
   </div>
 </div>
 
+
 <script>
 const fields = [
-  'bgColor','coverUrl','fontStyle','textColor',
+  'bgColor','fontStyle','textColor',
   'textSize','borderColor','borderStyle'
 ];
 
+let coverImage = '';
+
 function loadProfile() {
   const saved = JSON.parse(localStorage.getItem('profileSettings') || '{}');
+
   fields.forEach(id => {
     if (saved[id] !== undefined) {
       document.getElementById(id).value = saved[id];
     }
   });
+
+  coverImage = saved.coverImage || '';
   updatePreview();
   applyProfile();
 }
@@ -335,23 +342,42 @@ function settings() {
   fields.forEach(id => {
     result[id] = document.getElementById(id).value;
   });
+  result.coverImage = coverImage;
   return result;
+}
+
+function updateCoverDisplay() {
+  const image = coverImage ? 'url("' + coverImage + '")' : 'none';
+
+  const cover = document.getElementById('cover');
+  cover.style.backgroundImage = image;
+  cover.style.backgroundSize = 'cover';
+  cover.style.backgroundPosition = 'center';
+
+  const preview = document.getElementById('preview');
+  preview.style.backgroundImage = image;
+  preview.style.backgroundSize = 'cover';
+  preview.style.backgroundPosition = 'center';
 }
 
 function updatePreview() {
   const s = settings();
   const p = document.getElementById('preview');
-  p.style.background = s.bgColor;
+
+  p.style.backgroundColor = s.bgColor;
   p.style.color = s.textColor;
   p.style.fontFamily = s.fontStyle;
   p.style.fontSize = s.textSize + 'px';
   p.style.borderColor = s.borderColor;
   p.style.borderStyle = s.borderStyle;
+
   document.getElementById('sizeValue').textContent = s.textSize;
+  updateCoverDisplay();
 }
 
 function applyProfile() {
   const s = settings();
+
   document.body.style.background = s.bgColor;
   document.body.style.color = s.textColor;
   document.body.style.fontFamily = s.fontStyle;
@@ -362,11 +388,8 @@ function applyProfile() {
     el.style.borderStyle = s.borderStyle;
   });
 
-  const cover = document.getElementById('cover');
-  cover.style.backgroundImage = s.coverUrl
-    ? 'url("' + s.coverUrl.replace(/["\\]/g,'') + '")'
-    : 'none';
-  cover.style.backgroundColor = s.bgColor;
+  document.getElementById('cover').style.backgroundColor = s.bgColor;
+  updateCoverDisplay();
 }
 
 function openCustomize() {
@@ -375,9 +398,13 @@ function openCustomize() {
 }
 
 function saveProfile() {
-  localStorage.setItem('profileSettings',JSON.stringify(settings()));
-  applyProfile();
-  closeModal('customModal');
+  try {
+    localStorage.setItem('profileSettings', JSON.stringify(settings()));
+    applyProfile();
+    closeModal('customModal');
+  } catch (error) {
+    alert('This photo may be too large to save. Try a smaller image.');
+  }
 }
 
 function openCreate() {
@@ -400,6 +427,7 @@ function choose(type) {
 function showFeed(feed,button) {
   document.querySelectorAll('.tabs button')
     .forEach(b => b.classList.remove('active'));
+
   button.classList.add('active');
 
   const messages = {
@@ -413,13 +441,56 @@ function showFeed(feed,button) {
     '</strong><p>' + messages[feed] + '</p></div>';
 }
 
+async function compressImage(file) {
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+
+  const img = new Image();
+
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = reject;
+    img.src = dataUrl;
+  });
+
+  const maxSize = 1400;
+  const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  return canvas.toDataURL('image/jpeg', 0.78);
+}
+
+document.getElementById('coverUpload').addEventListener('change', async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  if (!file.type.startsWith('image/')) {
+    alert('Please choose an image.');
+    return;
+  }
+
+  try {
+    coverImage = await compressImage(file);
+    updatePreview();
+  } catch (error) {
+    alert('We could not load that photo. Please try another.');
+  }
+});
+
 fields.forEach(id => {
-  document.getElementById(id).addEventListener('input',updatePreview);
-  document.getElementById(id).addEventListener('change',updatePreview);
+  document.getElementById(id).addEventListener('input', updatePreview);
+  document.getElementById(id).addEventListener('change', updatePreview);
 });
 
 loadProfile();
 </script>
-
-</body>
-</html>
