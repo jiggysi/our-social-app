@@ -14,7 +14,6 @@ body {
   background: #f1f0ee;
   color: #292929;
   font-family: Arial, sans-serif;
-  transition: background .2s, color .2s;
 }
 
 header {
@@ -57,7 +56,7 @@ nav {
   font-size: 13px;
 }
 
-main { padding: 15px 15px 100px; }
+main { padding: 15px 15px 110px; }
 h3 { font: normal 20px Georgia,serif; }
 
 .tabs {
@@ -92,8 +91,30 @@ button { cursor: pointer; font: inherit; }
   overflow-wrap: anywhere;
 }
 
-.post p { line-height: 1.5; white-space: pre-wrap; }
+.post p {
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
 .post small { color: #888; }
+
+.post img,
+.post video {
+  display: block;
+  width: 100%;
+  max-height: 480px;
+  object-fit: contain;
+  margin-top: 12px;
+  border-radius: 4px;
+  background: #eee;
+}
+
+.post-type {
+  font-size: 11px;
+  color: #777;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
 
 .create {
   position: fixed;
@@ -141,8 +162,8 @@ button { cursor: pointer; font: inherit; }
   margin: 20px 0;
 }
 
-.choices button, .secondary {
-  padding: 15px;
+.choices button {
+  padding: 17px 10px;
   background: #f1f0ee;
   border: 1px solid #ddd;
   border-radius: 4px;
@@ -156,6 +177,7 @@ button { cursor: pointer; font: inherit; }
 }
 
 .setting { margin: 17px 0; }
+
 .setting label {
   display: block;
   margin-bottom: 7px;
@@ -170,18 +192,16 @@ button { cursor: pointer; font: inherit; }
   background: white;
 }
 
-.setting input[type="text"],
+.setting input[type="file"],
 .setting select {
   width: 100%;
-  padding: 11px;
+  padding: 10px;
   border: 1px solid #ccc;
   border-radius: 4px;
   background: white;
-  font-size: 14px;
 }
 
 .setting input[type="range"] { width: 100%; }
-.setting input[type="file"] { width: 100%; }
 
 .preview {
   padding: 16px;
@@ -209,6 +229,16 @@ button { cursor: pointer; font: inherit; }
   resize: vertical;
   font: inherit;
   margin: 10px 0 15px;
+}
+
+#mediaUpload {
+  width: 100%;
+  padding: 12px 0;
+}
+
+#mediaHelp {
+  color: #777;
+  font-size: 12px;
 }
 
 </style>
@@ -245,7 +275,9 @@ button { cursor: pointer; font: inherit; }
     <button onclick="showFeed('explore',this)">Explore</button>
   </div>
 
-  <div id="feed"></div>
+  <div id="feed">
+    <div class="post">Loading posts...</div>
+  </div>
 </main>
 
 <button class="create" onclick="openCreate()">＋ Create</button>
@@ -267,16 +299,22 @@ button { cursor: pointer; font: inherit; }
   </div>
 </div>
 
-<!-- TEXT POST -->
-<div class="modal" id="textPostModal" onclick="closeOutside(event,'textPostModal')">
+<!-- POST COMPOSER -->
+<div class="modal" id="postModal" onclick="closeOutside(event,'postModal')">
   <div class="popup">
-    <h2>Write a post</h2>
-    <p>What's on your mind?</p>
+    <h2 id="composerTitle">Write a post</h2>
+    <p id="composerDescription">What's on your mind?</p>
 
     <textarea id="postText" placeholder="Write something..." rows="6"></textarea>
 
-    <button class="publish" onclick="publishTextPost()">Post</button>
-    <button class="close" onclick="closeModal('textPostModal')">Cancel</button>
+    <div id="mediaArea" hidden>
+      <input type="file" id="mediaUpload">
+      <p id="mediaHelp"></p>
+      <p id="fileName"></p>
+    </div>
+
+    <button class="publish" id="publishButton" onclick="publishPost()">Post</button>
+    <button class="close" onclick="closeModal('postModal')">Cancel</button>
   </div>
 </div>
 
@@ -345,6 +383,60 @@ button { cursor: pointer; font: inherit; }
 </div>
 
 <script>
+/* DATABASE */
+
+let database;
+
+function openDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('OurLittleInternet', 1);
+
+    request.onupgradeneeded = event => {
+      const db = event.target.result;
+
+      if (!db.objectStoreNames.contains('posts')) {
+        db.createObjectStore('posts', {
+          keyPath: 'id',
+          autoIncrement: true
+        });
+      }
+    };
+
+    request.onsuccess = () => {
+      database = request.result;
+      resolve(database);
+    };
+
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function savePostToDatabase(post) {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction('posts', 'readwrite');
+    transaction.objectStore('posts').add(post);
+
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+function getAllPosts() {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction('posts', 'readonly');
+    const request = transaction.objectStore('posts').getAll();
+
+    request.onsuccess = () => {
+      resolve(request.result.sort((a, b) => b.createdAt - a.createdAt));
+    };
+
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/* PROFILE CUSTOMIZATION */
+
 const fields = [
   'bgColor',
   'fontStyle',
@@ -355,28 +447,6 @@ const fields = [
 ];
 
 let coverImage = '';
-
-function getSaved(key, fallback) {
-  try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function loadProfile() {
-  const saved = getSaved('profileSettings', {});
-
-  fields.forEach(id => {
-    if (saved[id] !== undefined) {
-      document.getElementById(id).value = saved[id];
-    }
-  });
-
-  coverImage = saved.coverImage || '';
-  updatePreview();
-  applyProfile();
-}
 
 function settings() {
   const result = {};
@@ -389,14 +459,31 @@ function settings() {
   return result;
 }
 
+function loadProfile() {
+  let saved = {};
+
+  try {
+    saved = JSON.parse(localStorage.getItem('profileSettings') || '{}');
+  } catch {
+    saved = {};
+  }
+
+  fields.forEach(id => {
+    if (saved[id] !== undefined) {
+      document.getElementById(id).value = saved[id];
+    }
+  });
+
+  coverImage = saved.coverImage || '';
+  updatePreview();
+  applyProfile();
+}
+
 function updateCoverDisplay() {
   const image = coverImage ? 'url("' + coverImage + '")' : 'none';
 
-  const cover = document.getElementById('cover');
-  cover.style.backgroundImage = image;
-
-  const preview = document.getElementById('preview');
-  preview.style.backgroundImage = image;
+  document.getElementById('cover').style.backgroundImage = image;
+  document.getElementById('preview').style.backgroundImage = image;
 }
 
 function updatePreview() {
@@ -441,8 +528,8 @@ function saveProfile() {
     localStorage.setItem('profileSettings', JSON.stringify(settings()));
     applyProfile();
     closeModal('customModal');
-  } catch (error) {
-    alert('This photo may be too large to save. Try a smaller image.');
+  } catch {
+    alert('Your settings or cover photo could not be saved. Try a smaller photo.');
   }
 }
 
@@ -487,93 +574,189 @@ document.getElementById('coverUpload').addEventListener('change', async event =>
     coverImage = await compressImage(file);
     updatePreview();
   } catch {
-    alert('We could not load that photo. Please try another.');
+    alert('We could not load that photo.');
   }
 });
+
+/* CREATE MENU */
+
+let selectedType = '';
 
 function openCreate() {
   document.getElementById('createModal').classList.add('show');
 }
 
 function choose(type) {
+  selectedType = type;
+
   closeModal('createModal');
 
-  if (type === 'Text') {
-    document.getElementById('textPostModal').classList.add('show');
-  } else {
-    alert(type + ' posting is coming next!');
+  const text = document.getElementById('postText');
+  const mediaArea = document.getElementById('mediaArea');
+  const upload = document.getElementById('mediaUpload');
+
+  text.value = '';
+  upload.value = '';
+  document.getElementById('fileName').textContent = '';
+
+  document.getElementById('composerTitle').textContent =
+    type === 'Text' ? 'Write a post' : 'Create a ' + type + ' post';
+
+  document.getElementById('composerDescription').textContent =
+    type === 'Text' ? "What's on your mind?" : 'Choose a file from your device.';
+
+  text.hidden = type !== 'Text';
+  mediaArea.hidden = type === 'Text';
+
+  if (type === 'Photo') {
+    upload.accept = 'image/*';
+    document.getElementById('mediaHelp').textContent = 'Choose a photo from your device.';
+  } else if (type === 'GIF') {
+    upload.accept = 'image/gif';
+    document.getElementById('mediaHelp').textContent = 'Choose an animated GIF file.';
+  } else if (type === 'Video') {
+    upload.accept = 'video/*';
+    document.getElementById('mediaHelp').textContent = 'Choose a video from your device.';
   }
+
+  document.getElementById('postModal').classList.add('show');
 }
 
-function closeModal(id) {
-  document.getElementById(id).classList.remove('show');
-}
+document.getElementById('mediaUpload').addEventListener('change', event => {
+  const file = event.target.files[0];
+  document.getElementById('fileName').textContent = file ? file.name : '';
+});
 
-function closeOutside(event, id) {
-  if (event.target.id === id) {
-    closeModal(id);
-  }
-}
+/* PUBLISH POSTS */
 
-function publishTextPost() {
-  const input = document.getElementById('postText');
-  const content = input.value.trim();
+async function publishPost() {
+  const button = document.getElementById('publishButton');
+  const text = document.getElementById('postText').value.trim();
+  const file = document.getElementById('mediaUpload').files[0];
 
-  if (!content) {
+  if (selectedType === 'Text' && !text) {
     alert('Write something before posting!');
     return;
   }
 
-  const posts = getSaved('userPosts', []);
+  if (selectedType !== 'Text' && !file) {
+    alert('Please choose a file first.');
+    return;
+  }
 
-  posts.unshift({
-    type: 'Text',
-    content: content,
-    date: new Date().toLocaleString()
-  });
+  if (selectedType === 'Photo' && !file.type.startsWith('image/')) {
+    alert('Please choose an image.');
+    return;
+  }
+
+  if (selectedType === 'GIF' && file.type !== 'image/gif') {
+    alert('Please choose a GIF file.');
+    return;
+  }
+
+  if (selectedType === 'Video' && !file.type.startsWith('video/')) {
+    alert('Please choose a video.');
+    return;
+  }
+
+  const post = {
+    type: selectedType,
+    content: text,
+    date: new Date().toLocaleString(),
+    createdAt: Date.now(),
+    media: selectedType === 'Text' ? null : file,
+    fileName: file ? file.name : ''
+  };
+
+  button.disabled = true;
+  button.textContent = 'Publishing...';
 
   try {
-    localStorage.setItem('userPosts', JSON.stringify(posts));
-  } catch {
-    alert('Your post could not be saved in this browser.');
-    return;
+    await savePostToDatabase(post);
+
+    document.getElementById('postText').value = '';
+    document.getElementById('mediaUpload').value = '';
+    document.getElementById('fileName').textContent = '';
+
+    closeModal('postModal');
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+    document.querySelector('.tabs button').classList.add('active');
+
+    await renderPosts();
+  } catch (error) {
+    alert('We could not save this post. The file may be too large or your device storage may be full.');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Post';
   }
-
-  input.value = '';
-  closeModal('textPostModal');
-
-  document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
-  document.querySelector('.tabs button').classList.add('active');
-
-  renderPosts();
 }
 
-function renderPosts() {
+/* DISPLAY POSTS */
+
+let mediaUrls = [];
+
+async function renderPosts() {
   const feed = document.getElementById('feed');
-  const posts = getSaved('userPosts', []);
 
-  feed.innerHTML = '';
+  mediaUrls.forEach(url => URL.revokeObjectURL(url));
+  mediaUrls = [];
 
-  if (posts.length === 0) {
-    feed.innerHTML = '<div class="post">No posts yet. Be the first to share something!</div>';
-    return;
+  try {
+    const posts = await getAllPosts();
+
+    feed.innerHTML = '';
+
+    if (!posts.length) {
+      feed.innerHTML = '<div class="post">No posts yet. Be the first to share something!</div>';
+      return;
+    }
+
+    posts.forEach(post => {
+      const card = document.createElement('div');
+      card.className = 'post';
+
+      const type = document.createElement('div');
+      type.className = 'post-type';
+      type.textContent = post.type;
+
+      card.appendChild(type);
+
+      if (post.content) {
+        const content = document.createElement('p');
+        content.textContent = post.content;
+        card.appendChild(content);
+      }
+
+      if (post.media) {
+        const url = URL.createObjectURL(post.media);
+        mediaUrls.push(url);
+
+        if (post.type === 'Video') {
+          const video = document.createElement('video');
+          video.src = url;
+          video.controls = true;
+          video.playsInline = true;
+          card.appendChild(video);
+        } else {
+          const image = document.createElement('img');
+          image.src = url;
+          image.alt = post.type === 'GIF' ? 'Animated GIF post' : 'Photo post';
+          card.appendChild(image);
+        }
+      }
+
+      const date = document.createElement('small');
+      date.textContent = post.date;
+      card.appendChild(date);
+
+      feed.appendChild(card);
+    });
+  } catch {
+    feed.innerHTML = '<div class="post">We could not load your posts. Please refresh and try again.</div>';
   }
-
-  posts.forEach(post => {
-    const card = document.createElement('div');
-    card.className = 'post';
-
-    const content = document.createElement('p');
-    content.textContent = post.content;
-
-    const date = document.createElement('small');
-    date.textContent = post.date;
-
-    card.appendChild(content);
-    card.appendChild(date);
-    feed.appendChild(card);
-  });
 }
+
+/* FEEDS AND MODALS */
 
 function showFeed(feed, button) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
@@ -594,13 +777,35 @@ function showFeed(feed, button) {
     '</strong><p>' + messages[feed] + '</p></div>';
 }
 
+function closeModal(id) {
+  document.getElementById(id).classList.remove('show');
+}
+
+function closeOutside(event, id) {
+  if (event.target.id === id) closeModal(id);
+}
+
+/* STARTUP */
+
 fields.forEach(id => {
   document.getElementById(id).addEventListener('input', updatePreview);
   document.getElementById(id).addEventListener('change', updatePreview);
 });
 
-loadProfile();
-renderPosts();
+async function startApp() {
+  loadProfile();
+
+  try {
+    await openDatabase();
+    await renderPosts();
+  } catch {
+    document.getElementById('feed').innerHTML =
+      '<div class="post">Your browser could not open local post storage. Please try refreshing Safari.</div>';
+  }
+}
+
+startApp();
+
 </script>
 
 </body>
