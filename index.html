@@ -449,6 +449,7 @@ function closeOutside(event,id) {
   if (event.target.id === id) closeModal(id);
 }
 
+
 function choose(type) {
   if (type === 'Text') {
     closeModal('createModal');
@@ -456,6 +457,8 @@ function choose(type) {
   } else {
     alert(type + ' posting is coming next!');
   }
+}
+
 
 
 function renderPosts() {
